@@ -1,0 +1,78 @@
+{
+  "name": "buildwatch",
+  "displayName": "Build Watch",
+  "description": "Colors a status bar item based on last build task status (in progress / success / failed) with optional task-name regex filter.",
+  "version": "0.0.1",
+  "publisher": "your-publisher-id",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "configuration": {
+      "title": "Build Watch",
+      "properties": {
+        "buildwatch.taskNameRegex": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Only react to build tasks whose name matches this regex (leave empty to match all)."
+        },
+        "buildwatch.taskNameRegexFlags": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Regex flags, e.g. 'i' for case-insensitive."
+        },
+        "buildwatch.background.inProgress": {
+          "type": "string",
+          "enum": [
+            "none",
+            "warning",
+            "error"
+          ],
+          "default": "warning",
+          "markdownDescription": "Background for 'build in progress'. Limited by VS Code to 'warning' or 'error'; 'none' uses theme default."
+        },
+        "buildwatch.background.success": {
+          "type": "string",
+          "enum": [
+            "none",
+            "warning",
+            "error"
+          ],
+          "default": "none",
+          "markdownDescription": "Background for 'build succeeded'."
+        },
+        "buildwatch.background.failed": {
+          "type": "string",
+          "enum": [
+            "none",
+            "warning",
+            "error"
+          ],
+          "default": "error",
+          "markdownDescription": "Background for 'build failed'."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -w -p .",
+    "vscode:prepublish": "npm run compile",
+    "package": "vsce package",
+    "install:vsce": "npm i -D @vscode/vsce"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.74.0",
+    "@vscode/vsce": "^3.6.0",
+    "typescript": "^5.0.0"
+  }
+}
