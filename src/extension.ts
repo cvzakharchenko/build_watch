@@ -95,18 +95,12 @@ enum State {
 export function activate(ctx: vscode.ExtensionContext) {
   log('Activating Build Watch…');
 
-  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10_000);
+  // Left-aligned but right-most within the left group → use a very low priority.
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, -1_000_000_000);
   item.name = 'Build Watch';
   item.text = '$(tools) Build: idle';
-  item.tooltip = 'Monitors build-group tasks and shows status — click to open logs';
+  item.tooltip = 'Monitors build-group tasks and shows status';
   item.show();
-
-  // Command to open logs from the status bar
-  const showLogsCmd = vscode.commands.registerCommand('buildwatch.showLogs', () => {
-    output.show(true);
-  });
-  item.command = 'buildwatch.showLogs';
-  ctx.subscriptions.push(showLogsCmd);
 
   // Log currently known tasks and their groups to help setup
   vscode.tasks.fetchTasks().then(
@@ -150,13 +144,13 @@ export function activate(ctx: vscode.ExtensionContext) {
       case State.InProgress: {
         item.text = `$(sync~spin) Build…${detail?.name ? ' ' + detail.name : ''}`;
         item.backgroundColor = toThemeColor(config.bg.inProgress);
-        item.tooltip = `Build in progress${detail?.name ? `: ${detail.name}` : ''} — click to open logs`;
+        item.tooltip = `Build in progress${detail?.name ? `: ${detail.name}` : ''}`;
         break;
       }
       case State.Success: {
         item.text = `$(check) Build OK${detail?.name ? ' ' + detail.name : ''}`;
         item.backgroundColor = toThemeColor(config.bg.success);
-        item.tooltip = `Last build succeeded${detail?.name ? `: ${detail.name}` : ''} — click to open logs`;
+        item.tooltip = `Last build succeeded${detail?.name ? `: ${detail.name}` : ''}`;
         break;
       }
       case State.Failed: {
@@ -165,14 +159,14 @@ export function activate(ctx: vscode.ExtensionContext) {
           typeof code === 'number' ? ` (exit ${code})` : ''
         }`;
         item.backgroundColor = toThemeColor(config.bg.failed);
-        item.tooltip = `Last build failed${detail?.name ? `: ${detail.name}` : ''} — click to open logs`;
+        item.tooltip = `Last build failed${detail?.name ? `: ${detail.name}` : ''}`;
         break;
       }
       case State.Idle:
       default: {
         item.text = '$(tools) Build: idle';
         item.backgroundColor = undefined; // theme default
-        item.tooltip = 'Waiting for build… — click to open logs';
+        item.tooltip = 'Waiting for build…';
         break;
       }
     }
@@ -218,39 +212,33 @@ export function activate(ctx: vscode.ExtensionContext) {
       setState(State.InProgress, { name: task.name });
     }),
 
-    // Preferred: gives us the exit code (0=success, non-zero=failure, undefined=terminated)
+    // Record exit code but don't decide final state here.
     vscode.tasks.onDidEndTaskProcess(e => {
       const task = e.execution.task;
       const gid = (task.group as vscode.TaskGroup | undefined)?.id;
       log('onDidEndTaskProcess', { task: task.name, groupId: gid, exitCode: e.exitCode });
       if (!matches(task)) return;
       exitCodes.set(e.execution, e.exitCode);
-      active.delete(e.execution);
-      log('Removed from active set', { size: active.size });
-      if (active.size === 0) {
-        if (e.exitCode === 0) setState(State.Success, { name: task.name, exitCode: 0 });
-        else if (typeof e.exitCode === 'number') setState(State.Failed, { name: task.name, exitCode: e.exitCode });
-        else setState(State.Failed, { name: task.name }); // terminated/unknown => treat as failure
-        exitCodes.clear();
-        log('Cleared exitCodes map after last task');
-      }
+      log('Recorded exit code for execution');
+      // Do NOT remove from active or set state here; wait for onDidEndTask.
     }),
 
-    // Fallback: triggers even when there is no underlying process (e.g., custom/background tasks)
+    // Finalize when the task truly ends.
     vscode.tasks.onDidEndTask(e => {
       const task = e.execution.task;
       const gid = (task.group as vscode.TaskGroup | undefined)?.id;
       log('onDidEndTask', { task: task.name, groupId: gid });
       if (!matches(task)) return;
+
+      const code = exitCodes.get(e.execution);
+      exitCodes.delete(e.execution);
       active.delete(e.execution);
-      log('Removed from active set', { size: active.size });
+      log('Removed from active set', { size: active.size, hadExitCode: code !== undefined });
+
       if (active.size === 0) {
-        const code = exitCodes.get(e.execution);
         if (code === 0) setState(State.Success, { name: task.name, exitCode: 0 });
         else if (typeof code === 'number') setState(State.Failed, { name: task.name, exitCode: code });
         else setState(State.Success, { name: task.name }); // ended without code => assume success
-        exitCodes.clear();
-        log('Cleared exitCodes map after last task (fallback path)');
       }
     }),
 
@@ -265,7 +253,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     })
   );
 
-  log('Build Watch activated. Use the status bar or run command: buildwatch.showLogs');
+  log('Build Watch activated.');
 }
 
 export function deactivate() {
